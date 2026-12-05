@@ -1,638 +1,487 @@
-/* Mobile-first design */
-.game-container {
+:host {
+  --topbar: 56px;
+}
+
+.game {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background-color: #f5f5f5;
-  padding: 1rem;
-  box-sizing: border-box;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
 }
 
-.game-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  max-width: 500px;
-  gap: 2rem;
-  position: relative;
-  margin-top: 3rem;
+/* ------------------------------------------------------------------ clock */
+
+.fill {
+  position: absolute;
+  inset: 0;
+  background: var(--fill);
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+  transition: background-color 0.3s ease;
+  will-change: transform;
 }
 
-.game-content.show-all-letters-mode {
-  margin-top: 1rem;
+.is-urgent .fill {
+  background: var(--fill-urgent);
 }
 
-/* Death Message Display */
-.death-message {
-  position: fixed;
-  top: 2rem;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 2.5rem;
-  font-weight: 700;
-  color: #d32f2f;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  text-align: center;
-  z-index: 200;
-  animation: fadeInOut 0.2s ease-in;
-  pointer-events: none;
-}
+/* ------------------------------------------------------------------ stage */
 
-@keyframes fadeInOut {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
-}
-
-/* Removed Letters Display (at top of container) */
-.removed-letters-top {
-  position: fixed;
-  top: 1rem;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 0.75rem;
-  color: #888;
-  background-color: rgba(255, 255, 255, 0.9);
-  padding: 0.4rem 0.8rem;
-  border-radius: 12px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  max-width: calc(100% - 2rem);
-  text-align: center;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  z-index: 5;
-  margin-top: 0.5rem;
-}
-
-.removed-letters-label {
-  font-weight: 500;
-  margin-right: 0.25rem;
-}
-
-.removed-letters-list {
-  font-weight: 400;
-  letter-spacing: 0.05em;
-}
-
-.app-description {
-  position: fixed;
-  top: 3.25rem;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 0.8rem;
-  color: #777;
-  background-color: rgba(255, 255, 255, 0.85);
-  padding: 0.35rem 0.7rem;
-  border-radius: 10px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  max-width: calc(100% - 2rem);
-  text-align: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  z-index: 4;
-  pointer-events: none;
-}
-
-/* All Letters Mode */
-.all-letters-container {
-  width: 100%;
+.stage {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 1.5rem;
-}
-
-.all-letters-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
-  gap: 0.75rem;
-  width: 100%;
-  max-width: 400px;
-  padding: 0 1rem;
-  justify-items: center;
-}
-
-.letter-card {
-  width: 50px;
-  height: 50px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background-color: #fff;
-  border: 2px solid #ddd;
-  font-size: 1.5rem;
-  font-weight: 400;
-  color: #666;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  transition: all 0.2s ease;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.letter-card.removed {
-  background-color: #e0e0e0;
-  color: #999;
-  border-color: #ccc;
-  opacity: 0.5;
-  text-decoration: line-through;
-}
-
-.letter-card.clickable {
+  padding: calc(var(--topbar) + var(--safe-top)) max(0.75rem, var(--safe-right)) max(0.75rem, var(--safe-bottom))
+    max(0.75rem, var(--safe-left));
   cursor: pointer;
-}
-
-.letter-card.clickable:active {
-  transform: scale(0.95);
-  opacity: 0.8;
-}
-
-.countdown-display {
-  text-align: center;
-  min-height: 2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.countdown-display .countdown {
-  font-size: 1.25rem;
-  font-weight: 400;
-  color: #888;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-}
-
-.single-letter-mode {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-}
-
-/* Letter Display - Large, centered, tappable */
-.letter-display {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+  /* Taps only: no scrolling, zooming, text selection or long-press menu may start here. */
+  touch-action: none;
   user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  min-height: 200px;
-  min-width: 200px;
-  transition: opacity 0.2s ease;
-  padding: 1rem;
-  background-color: rgba(255, 255, 255, 0.8);
-  border-radius: 20px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.letter-display:active {
-  opacity: 0.7;
+.stage:focus-visible {
+  outline-offset: -6px;
+}
+
+/* ---------------------------------------------------------- single letter */
+
+.single {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .letter {
-  font-size: 8rem;
-  font-weight: 300;
-  color: #666;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 800;
+  font-size: min(64vw, 40dvh);
   line-height: 1;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  transition: color 0.2s ease;
+  text-align: center;
 }
 
-/* Countdown active state */
-.letter-display.countdown-active .letter {
-  color: #444;
+.is-locked .letter {
+  animation: lock-pop 0.24s cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 
-/* Countdown Timer */
-.countdown {
-  margin-top: 1rem;
-  font-size: 1.5rem;
+.clock {
+  display: grid;
+  place-items: center;
+  height: 1.15em;
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 700;
+  font-size: clamp(2.25rem, 11vw, 4rem);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock.is-idle {
   font-weight: 400;
-  color: #888;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  color: var(--ink-soft);
 }
 
-.cycle-countdown {
-  color: #aaa;
-  font-weight: 300;
+.clock-value {
+  display: block;
+  animation: tick-pop 0.28s ease-out;
 }
 
-.click-countdown {
-  color: #888;
-  font-weight: 400;
+.hint {
+  margin-top: clamp(0.5rem, 2dvh, 1.25rem);
+  font-size: clamp(0.95rem, 1.3vw, 1.15rem);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink-soft);
+  text-align: center;
 }
 
-/* Restart Button */
-.restart-button {
-  padding: 0.75rem 2rem;
-  font-size: 1rem;
-  font-weight: 500;
-  color: #fff;
-  background-color: #555;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  min-height: 44px; /* Minimum tap target size for mobile */
-  min-width: 120px;
+.count {
+  font-size: clamp(0.8rem, 1.1vw, 0.95rem);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
 }
 
-.restart-button:hover {
-  background-color: #666;
+/* On the flooded screen the softer ink loses contrast, so use the full one. */
+.is-counting .hint,
+.is-counting .count {
+  color: var(--ink);
 }
 
-.restart-button:active {
-  transform: scale(0.98);
-  background-color: #444;
-}
+/* --------------------------------------------------------------- tracker */
 
-/* Tablet and larger screens */
-@media (min-width: 768px) {
-  .letter {
-    font-size: 10rem;
-  }
-
-  .letter-display {
-    min-height: 250px;
-    min-width: 250px;
-  }
-
-  .countdown {
-    font-size: 2rem;
-  }
-
-  .restart-button {
-    font-size: 1.1rem;
-    padding: 0.875rem 2.5rem;
-  }
-}
-
-/* Desktop screens */
-@media (min-width: 1024px) {
-  .letter {
-    font-size: 12rem;
-  }
-
-  .letter-display {
-    min-height: 300px;
-    min-width: 300px;
-  }
-}
-
-/* Settings Button */
-.settings-button {
-  position: fixed;
-  top: 1rem;
-  right: 1rem;
-  background: none;
-  border: none;
-  font-size: 1.5rem;
-  cursor: pointer;
-  padding: 0.5rem;
-  min-width: 44px;
-  min-height: 44px;
+.tracker {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding-top: 0.5rem;
+}
+
+.tracker-letters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 1px;
+  max-width: 50rem;
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-size: clamp(0.7rem, 1.5vw, 0.95rem);
+  font-weight: 700;
+}
+
+.tracker-letters span {
+  width: 1.75em;
+  line-height: 1.75;
+  border-radius: 6px;
+  text-align: center;
+}
+
+.tracker-letters .is-removed {
+  opacity: 0.28;
+  text-decoration: line-through;
+}
+
+.tracker-letters .is-current {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* ------------------------------------------------------- all letters mode */
+
+.board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 56rem;
+  margin: 0 auto;
+}
+
+.board-status {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0 0.6rem 0.25rem;
+}
+
+.board-status .clock {
+  justify-self: start;
+  font-size: 2.25rem;
+}
+
+.board-status .count {
+  justify-self: end;
+}
+
+.board-status .hint {
+  margin-top: 0;
+}
+
+.grid {
+  --cell: 56px;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+/* The button is the whole grid cell, edge to edge; the visible card sits inside it.
+   That leaves no dead gaps between cards for a tap to fall into. */
+.cell {
+  min-width: 0;
+  min-height: 0;
+  padding: clamp(3px, calc(var(--cell) * 0.06), 7px);
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.cell:focus-visible {
+  outline: none;
+}
+
+.cell:focus-visible .card {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.card {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: clamp(10px, calc(var(--cell) * 0.22), 22px);
+  background: var(--surface);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 0 0 1px var(--ink-faint);
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 800;
+  font-size: calc(var(--cell) * 0.4);
+  line-height: 1;
+  transition:
+    transform 0.08s ease,
+    opacity 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.cell:active:not(.is-removed) .card {
+  transform: scale(0.92);
+}
+
+.cell.is-removed {
+  cursor: default;
+}
+
+.cell.is-removed .card {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--ink-faint);
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+/* ----------------------------------------------------------------- finish */
+
+.finish {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 0.6rem;
+  padding: 0 1rem;
+  text-align: center;
+  animation: rise-in 0.35s ease-out both;
+}
+
+.kicker {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.finish-title {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 800;
+  font-size: clamp(2rem, 10.5vw, 4.5rem);
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.finish-stats {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----------------------------------------------------------- tap feedback */
+
+.ripple {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
   border-radius: 50%;
-  transition: background-color 0.2s ease;
-  z-index: 100;
+  border: 3px solid var(--ink);
+  pointer-events: none;
+  animation: ripple 0.42s ease-out both;
 }
 
-.settings-button:hover {
-  background-color: rgba(0, 0, 0, 0.1);
+/* ---------------------------------------------------------- death message */
+
+.death-flash {
+  position: absolute;
+  inset: 0;
+  background: var(--danger);
+  pointer-events: none;
+  animation: flash 0.55s ease-out both;
 }
 
-.settings-button:active {
-  background-color: rgba(0, 0, 0, 0.2);
+.death {
+  position: absolute;
+  top: calc(var(--topbar) + var(--safe-top));
+  left: 0;
+  right: 0;
+  padding: 0.85rem 1rem;
+  background: var(--danger);
+  color: var(--on-danger);
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 900;
+  font-size: clamp(1.6rem, 8.5vw, 3.5rem);
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: death-in 0.3s cubic-bezier(0.2, 1.3, 0.4, 1) both;
 }
 
-/* Settings Overlay */
-.settings-overlay {
-  position: fixed;
+/* ---------------------------------------------------------------- top bar */
+
+.topbar {
+  position: absolute;
   top: 0;
   left: 0;
-  width: 100vw;
-  height: 100vh;
-  background-color: rgba(0, 0, 0, 0.5);
+  right: 0;
+  height: calc(var(--topbar) + var(--safe-top));
+  padding: var(--safe-top) max(0.25rem, var(--safe-right)) 0 max(1.25rem, var(--safe-left));
   display: flex;
   align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 1rem;
-  box-sizing: border-box;
-}
-
-/* Settings Panel */
-.settings-panel {
-  background: white;
-  border-radius: 12px;
-  width: 100%;
-  max-width: 500px;
-  max-height: 90vh;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.settings-header {
-  display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 1.5rem;
-  border-bottom: 1px solid #e0e0e0;
+  /* Taps on the bar itself still belong to the game; only the buttons take them. */
+  pointer-events: none;
 }
 
-.settings-header h2 {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 500;
-  color: #333;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+.wordmark {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-size: 0.9rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
 }
 
-.close-button {
-  background: none;
-  border: none;
-  font-size: 2rem;
-  line-height: 1;
+.tools {
+  display: flex;
+  pointer-events: auto;
+}
+
+.tool {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   cursor: pointer;
-  color: #666;
-  padding: 0;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  transition: background-color 0.2s ease;
+  transition:
+    background-color 0.15s ease,
+    transform 0.1s ease;
 }
 
-.close-button:hover {
-  background-color: #f0f0f0;
+.tool:hover {
+  background: var(--ink-faint);
 }
 
-.settings-content {
-  padding: 1.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  overflow-y: auto;
-  flex: 1;
+.tool:active {
+  transform: scale(0.9);
 }
 
-.preset-section {
-  gap: 0.75rem;
+.tool:focus-visible {
+  outline-offset: -3px;
 }
 
-.preset-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+.tool svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.preset-button {
-  text-align: left;
-  padding: 0.75rem;
-  border: 1px solid #e0e0e0;
-  border-radius: 8px;
-  background-color: #fafafa;
-  cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.1s ease, border-color 0.2s ease;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-}
+/* -------------------------------------------------------------- keyframes */
 
-.preset-button:hover {
-  background-color: #f2f2f2;
-  border-color: #d5d5d5;
-}
-
-.preset-button:active {
-  transform: scale(0.99);
-  background-color: #eaeaea;
-}
-
-.preset-name {
-  font-size: 1rem;
-  font-weight: 600;
-  color: #333;
-}
-
-.preset-description {
-  margin-top: 0.25rem;
-  font-size: 0.85rem;
-  color: #666;
-}
-
-.config-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.config-field label {
-  font-size: 0.95rem;
-  font-weight: 500;
-  color: #333;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.field-hint {
-  font-size: 0.8rem;
-  font-weight: 400;
-  color: #888;
-}
-
-.config-input {
-  padding: 0.75rem;
-  font-size: 1rem;
-  border: 1px solid #ddd;
-  border-radius: 6px;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  transition: border-color 0.2s ease;
-}
-
-.config-input:focus {
-  outline: none;
-  border-color: #555;
-}
-
-.field-info {
-  font-size: 0.85rem;
-  color: #666;
-  font-style: italic;
-}
-
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  flex-direction: row !important;
-}
-
-.config-checkbox {
-  width: 18px;
-  height: 18px;
-  cursor: pointer;
-  accent-color: #555;
-}
-
-.settings-actions {
-  padding: 1.5rem;
-  border-top: 1px solid #e0e0e0;
-  display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-
-.coffee-link {
-  flex: 1 1 100%;
-  text-align: center;
-  font-size: 0.85rem;
-  color: #666;
-  text-decoration: none;
-  padding: 0.25rem 0;
-}
-
-.coffee-link:hover {
-  text-decoration: underline;
-}
-
-.config-button {
-  flex: 1;
-  min-width: 120px;
-  padding: 0.75rem 1.5rem;
-  font-size: 1rem;
-  font-weight: 500;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.1s ease;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  min-height: 44px;
-}
-
-.save-button {
-  background-color: #555;
-  color: white;
-}
-
-.save-button:hover {
-  background-color: #666;
-}
-
-.save-button:active {
-  background-color: #444;
-  transform: scale(0.98);
-}
-
-.reset-button {
-  background-color: #e0e0e0;
-  color: #333;
-}
-
-.reset-button:hover {
-  background-color: #d0d0d0;
-}
-
-.reset-button:active {
-  background-color: #c0c0c0;
-  transform: scale(0.98);
-}
-
-/* Ensure full screen on mobile */
-@media (max-width: 480px) {
-  .game-container {
-    padding: 0.5rem;
+@keyframes lock-pop {
+  from {
+    transform: scale(1.14);
   }
+}
 
-  .game-content {
-    margin-top: 2.5rem;
+@keyframes tick-pop {
+  from {
+    transform: scale(1.35);
   }
+}
 
-  .death-message {
-    font-size: 2rem;
-    top: 1.5rem;
+@keyframes ripple {
+  from {
+    transform: scale(0.4);
+    opacity: 0.55;
   }
-
-  .removed-letters-top {
-    top: 0.5rem;
-    font-size: 0.7rem;
-    padding: 0.35rem 0.7rem;
+  to {
+    transform: scale(3.2);
+    opacity: 0;
   }
+}
 
-  .app-description {
-    top: 2.75rem;
-    font-size: 0.75rem;
+@keyframes flash {
+  from {
+    opacity: 0.22;
   }
+  to {
+    opacity: 0;
+  }
+}
 
+@keyframes death-in {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* Short phones in landscape: give the letter the room, not the chrome. */
+@media (max-height: 420px) {
   .letter {
-    font-size: 7rem;
+    font-size: min(40vw, 46dvh);
   }
 
-  .letter-display {
-    min-height: 180px;
-    min-width: 180px;
+  .clock {
+    font-size: 1.75rem;
   }
 
-  .all-letters-grid {
-    grid-template-columns: repeat(auto-fill, minmax(45px, 1fr));
-    gap: 0.5rem;
-    padding: 0 0.5rem;
+  .hint {
+    margin-top: 0.15rem;
+    font-size: 0.85rem;
   }
 
-  .letter-card {
-    width: 45px;
-    height: 45px;
-    font-size: 1.3rem;
-  }
-
-  .settings-panel {
-    max-height: 95vh;
-    border-radius: 12px 12px 0 0;
-    margin-top: auto;
-  }
-
-  .settings-header {
-    padding: 1rem;
-  }
-
-  .settings-header h2 {
-    font-size: 1.25rem;
-  }
-
-  .settings-content {
-    padding: 1rem;
-    gap: 1rem;
-  }
-
-  .settings-actions {
-    padding: 1rem;
-    flex-direction: column;
-  }
-
-  .config-button {
-    width: 100%;
+  .tracker-letters {
+    max-width: none;
   }
 }
 
+/* The drain is the clock, so it stays. The decorative movement goes. */
+@media (prefers-reduced-motion: reduce) {
+  .is-locked .letter,
+  .clock-value,
+  .finish,
+  .death,
+  .death-flash {
+    animation: none;
+  }
+
+  .death-flash {
+    display: none;
+  }
+
+  /* Kept as a plain fade so `animationend` still fires and the node is removed. */
+  .ripple {
+    animation: flash 0.2s linear both;
+  }
+}

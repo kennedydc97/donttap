@@ -1,303 +1,158 @@
-<div class="game-container">
-  <!-- Death Message Display -->
-  <div *ngIf="showDeathMessage" class="death-message">
-    {{ gameConfig.deathMessage }}
-  </div>
+<div
+  class="game"
+  [class.is-counting]="countdown.active"
+  [class.is-urgent]="isUrgent"
+  [class.is-locked]="isLocked"
+>
+  <!-- The clock: floods the screen, then drains as time runs out. -->
+  <div class="fill" #fill aria-hidden="true"></div>
 
-  <!-- Removed Letters Display (at top) -->
-  <div *ngIf="gameConfig.showRemovedLetters && removedLetters.length > 0 && !gameConfig.showAllLetters && !showDeathMessage" class="removed-letters-top">
-    <span class="removed-letters-label">Removed: </span>
-    <span class="removed-letters-list">{{ removedLetters.join(', ') }}</span>
-  </div>
-
-  <div class="app-description">
-    A minimalist letter-based reaction game you can adapt to your own rules.
-  </div>
-
-  <div class="game-content" [class.show-all-letters-mode]="gameConfig.showAllLetters">
-    <!-- Settings Button -->
-    <button class="settings-button" (click)="toggleSettings()" title="Settings">
-      ⚙️
-    </button>
-
-    <!-- Show All Letters Mode -->
-    <div *ngIf="gameConfig.showAllLetters" class="all-letters-container">
-      <div class="all-letters-grid">
-        <div
-          *ngFor="let letter of getActualLettersForDisplay()"
-          class="letter-card"
-          [class.removed]="isLetterRemoved(letter)"
-          [class.clickable]="!isLetterRemoved(letter)"
-          (click)="onLetterCardClick(letter)"
-        >
-          {{ letter }}
-        </div>
+  <!--
+    The whole screen is the tap target. Anything drawn on top of it either is a real
+    control or lets touches fall through, so there is nowhere a tap can be lost.
+  -->
+  <div
+    class="stage"
+    [attr.role]="config.showAllLetters && !isFinished ? null : 'button'"
+    [attr.tabindex]="config.showAllLetters && !isFinished ? null : 0"
+    [attr.aria-label]="config.showAllLetters && !isFinished ? null : stageLabel"
+    (pointerdown)="onPointerDown($event)"
+    (contextmenu)="$event.preventDefault()"
+  >
+    @if (isFinished) {
+      <div class="finish">
+        <p class="kicker">Round over</p>
+        <h1 class="finish-title">No letters left</h1>
+        <p class="finish-stats">
+          {{ displayLetters.length }} {{ displayLetters.length === 1 ? 'letter' : 'letters' }} ·
+          {{ timeouts }} {{ timeouts === 1 ? 'timeout' : 'timeouts' }}
+        </p>
+        <p class="hint">Tap anywhere to play again</p>
       </div>
-      
-      <!-- Countdown Display -->
-      <div class="countdown-display">
-        <div *ngIf="isCycleCountdownActive && !isCountdownActive" class="countdown cycle-countdown">
-          Cycle: {{ cycleCountdownValue }}
+    } @else if (config.showAllLetters) {
+      <div class="board">
+        <div class="board-status">
+          <span class="clock">
+            @if (countdown.active) {
+              @for (value of [countdown.value]; track value) {
+                <span class="clock-value">{{ value }}</span>
+              }
+            }
+          </span>
+          <span class="hint">{{ hint }}</span>
+          <span class="count">{{ remainingSummary }}</span>
         </div>
-        <div *ngIf="isCountdownActive" class="countdown click-countdown">
-          Click: {{ countdownValue }}
-        </div>
-      </div>
-    </div>
 
-    <!-- Single Letter Display Mode -->
-    <div *ngIf="!gameConfig.showAllLetters" class="single-letter-mode">
-      <!-- Letter Display -->
-      <div 
-        class="letter-display" 
-        (click)="onLetterClick()"
-        [class.countdown-active]="isCountdownActive"
-      >
-        <span class="letter">{{ currentLetter || '?' }}</span>
-        
-        <!-- Cycle Countdown Timer (during cycling) -->
-        <div *ngIf="isCycleCountdownActive && !isCountdownActive" class="countdown cycle-countdown">
-          {{ cycleCountdownValue }}
-        </div>
-        
-        <!-- Click Countdown Timer (after click) -->
-        <div *ngIf="isCountdownActive" class="countdown click-countdown">
-          {{ countdownValue }}
-        </div>
-      </div>
-    </div>
-
-    <!-- Restart Button -->
-    <button class="restart-button" (click)="restartGame()">
-      Restart
-    </button>
-  </div>
-
-  <!-- Settings Modal/Panel -->
-  <div class="settings-overlay" *ngIf="showSettings" (click)="toggleSettings()">
-    <div class="settings-panel" (click)="$event.stopPropagation()">
-      <div class="settings-header">
-        <h2>Game Configuration</h2>
-        <button class="close-button" (click)="toggleSettings()">×</button>
-      </div>
-
-      <div class="settings-content">
-        <!-- Presets -->
-        <div class="config-field preset-section">
-          <label>
-            Presets
-            <span class="field-hint">Quick setups you can still customize</span>
-          </label>
-          <div class="preset-list">
+        <div class="grid" #grid [style.--columns]="gridColumns">
+          @for (letter of displayLetters; track letter) {
             <button
               type="button"
-              class="preset-button"
-              *ngFor="let preset of presets"
-              (click)="applyPreset(preset)"
+              class="cell"
+              [class.is-removed]="removedLetters.has(letter)"
+              [attr.data-letter]="letter"
+              [attr.aria-disabled]="removedLetters.has(letter)"
+              [attr.aria-label]="removedLetters.has(letter) ? letter + ', removed' : letter"
+              (click)="onCardKeyboardClick($event, letter)"
             >
-              <div class="preset-name">{{ preset.name }}</div>
-              <div *ngIf="preset.description" class="preset-description">
-                {{ preset.description }}
-              </div>
+              <span class="card">{{ letter }}</span>
             </button>
-          </div>
-        </div>
-
-        <!-- Letters Configuration -->
-        <div class="config-field">
-          <label for="letters-input">
-            Letters (A-Z)
-            <span class="field-hint">Enter letters without spaces</span>
-          </label>
-          <input 
-            id="letters-input"
-            type="text" 
-            [(ngModel)]="lettersInput"
-            placeholder="ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-            class="config-input"
-          />
-          <div class="field-info">
-            Current: {{ getActualLettersForDisplay().length }} unique letters{{ gameConfig.addTrump ? ' (including trump)' : '' }}
-          </div>
-        </div>
-
-        <!-- Letter Change Interval -->
-        <div class="config-field">
-          <label for="interval-input">
-            Letter Change Interval (ms)
-            <span class="field-hint">Time between letter changes</span>
-          </label>
-          <input 
-            id="interval-input"
-            type="number" 
-            [(ngModel)]="letterChangeIntervalMsInput"
-            min="10"
-            max="5000"
-            step="10"
-            class="config-input"
-          />
-          <div class="field-info">
-            Current: {{ gameConfig.letterChangeIntervalMs }}ms
-          </div>
-        </div>
-
-        <!-- Click Timer -->
-        <div class="config-field">
-          <label for="timer-input">
-            Click Timer (seconds)
-            <span class="field-hint">Countdown duration after clicking</span>
-          </label>
-          <input 
-            id="timer-input"
-            type="number" 
-            [(ngModel)]="clickTimerSecondsInput"
-            min="1"
-            max="60"
-            step="1"
-            class="config-input"
-          />
-          <div class="field-info">
-            Current: {{ gameConfig.clickTimerSeconds }}s
-          </div>
-        </div>
-
-        <!-- Cycle Countdown Timer -->
-        <div class="config-field">
-          <label for="cycle-countdown-input">
-            Cycle Countdown (seconds)
-            <span class="field-hint">Countdown during letter cycling (0 = disabled)</span>
-          </label>
-          <input 
-            id="cycle-countdown-input"
-            type="number" 
-            [(ngModel)]="cycleCountdownSecondsInput"
-            min="0"
-            max="60"
-            step="1"
-            class="config-input"
-          />
-          <div class="field-info">
-            Current: {{ gameConfig.cycleCountdownSeconds === 0 ? 'Disabled' : gameConfig.cycleCountdownSeconds + 's' }}
-          </div>
-        </div>
-
-        <!-- Show Removed Letters -->
-        <div class="config-field">
-          <label class="checkbox-label">
-            <input 
-              type="checkbox" 
-              [(ngModel)]="showRemovedLettersInput"
-              class="config-checkbox"
-            />
-            <span>Show Removed Letters</span>
-          </label>
-          <div class="field-info">
-            Display removed letters at the top of the screen (single letter mode only)
-          </div>
-        </div>
-
-        <!-- Show All Letters -->
-        <div class="config-field">
-          <label class="checkbox-label">
-            <input 
-              type="checkbox" 
-              [(ngModel)]="showAllLettersInput"
-              class="config-checkbox"
-            />
-            <span>Show All Letters</span>
-          </label>
-          <div class="field-info">
-            Display all letters in card format with removed letters grayed out
-          </div>
-        </div>
-
-        <!-- Add Trump -->
-        <div class="config-field">
-          <label class="checkbox-label">
-            <input 
-              type="checkbox" 
-              [(ngModel)]="addTrumpInput"
-              class="config-checkbox"
-            />
-            <span>Add Trump</span>
-          </label>
-          <div class="field-info">
-            Add "?" (trump symbol) to the game in addition to the configured letters
-          </div>
-        </div>
-
-        <!-- Randomize Letters in Show All Mode -->
-        <div class="config-field">
-          <label class="checkbox-label">
-            <input 
-              type="checkbox" 
-              [(ngModel)]="randomizeLettersInShowAllInput"
-              class="config-checkbox"
-              [disabled]="!showAllLettersInput"
-            />
-            <span>Randomize Letters (Show All Mode)</span>
-          </label>
-          <div class="field-info">
-            Shuffle/scramble the letters instead of showing them in order (only applies in "Show All Letters" mode)
-          </div>
-        </div>
-
-        <!-- Death Message -->
-        <div class="config-field">
-          <label for="death-message-input">
-            Death Message
-            <span class="field-hint">Message shown when countdown ends</span>
-          </label>
-          <input 
-            id="death-message-input"
-            type="text" 
-            [(ngModel)]="deathMessageInput"
-            placeholder="YOU DIED"
-            class="config-input"
-          />
-          <div class="field-info">
-            Current: "{{ gameConfig.deathMessage }}"
-          </div>
-        </div>
-
-        <!-- Death Message Duration -->
-        <div class="config-field">
-          <label for="death-duration-input">
-            Death Message Duration (seconds)
-            <span class="field-hint">How long to show the death message</span>
-          </label>
-          <input 
-            id="death-duration-input"
-            type="number" 
-            [(ngModel)]="deathMessageDurationSecondsInput"
-            min="0"
-            max="10"
-            step="0.5"
-            class="config-input"
-          />
-          <div class="field-info">
-            Current: {{ gameConfig.deathMessageDurationSeconds }}s
-          </div>
+          }
         </div>
       </div>
+    } @else {
+      <div class="single">
+        <div class="letter" aria-hidden="true">{{ currentLetter }}</div>
 
-      <div class="settings-actions">
-        <button class="config-button reset-button" (click)="resetToDefaults()">
-          Reset to Defaults
-        </button>
-        <button class="config-button save-button" (click)="saveConfig()">
-          Save & Apply
-        </button>
-        <a
-          class="coffee-link"
-          [href]="buyMeACoffeeUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          If this helped you, consider buying me a coffee ☕
-        </a>
+        <div class="clock" [class.is-idle]="!countdown.active">
+          @if (countdown.active) {
+            @for (value of [countdown.value]; track value) {
+              <span class="clock-value">{{ value }}</span>
+            }
+          } @else if (cycleCountdown.active) {
+            <span>{{ cycleCountdown.value }}</span>
+          }
+        </div>
+
+        <p class="hint">{{ hint }}</p>
       </div>
-    </div>
+
+      @if (config.showRemovedLetters) {
+        <div class="tracker">
+          <div class="tracker-letters" aria-hidden="true">
+            @for (letter of displayLetters; track letter) {
+              <span
+                [class.is-removed]="removedLetters.has(letter)"
+                [class.is-current]="isLocked && letter === currentLetter"
+                >{{ letter }}</span
+              >
+            }
+          </div>
+          <p class="count">{{ remainingSummary }}</p>
+        </div>
+      }
+    }
+
+    @for (ripple of ripples; track ripple.id) {
+      <span
+        class="ripple"
+        [style.left.px]="ripple.x"
+        [style.top.px]="ripple.y"
+        (animationend)="removeRipple(ripple)"
+      ></span>
+    }
   </div>
-</div>
 
+  @if (showDeathMessage) {
+    <div class="death-flash" aria-hidden="true"></div>
+    <div class="death" aria-hidden="true">{{ config.deathMessage }}</div>
+  }
+
+  <header class="topbar">
+    <span class="wordmark">DON’T TAP</span>
+
+    <div class="tools">
+      <button
+        type="button"
+        class="tool"
+        [attr.aria-label]="preferences.sound ? 'Mute sound' : 'Turn sound on'"
+        [attr.aria-pressed]="preferences.sound"
+        (click)="toggleSound($event)"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" />
+          @if (preferences.sound) {
+            <path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
+          } @else {
+            <path d="M16 9.5l5 5M21 9.5l-5 5" />
+          }
+        </svg>
+      </button>
+
+      <button type="button" class="tool" aria-label="Restart" (click)="onRestartClick($event)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.6h-4.6" />
+        </svg>
+      </button>
+
+      <button type="button" class="tool" #settingsButton aria-label="Settings" (click)="openSettings($event)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7.5h8M18 7.5h2M4 16.5h2M12 16.5h8" />
+          <circle cx="15" cy="7.5" r="2.5" />
+          <circle cx="9" cy="16.5" r="2.5" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="visually-hidden" aria-live="assertive">{{ announcement }}</div>
+
+  @if (settingsOpen) {
+    <app-settings-panel
+      [config]="config"
+      [preferences]="preferences"
+      (apply)="applyConfig($event)"
+      (preferencesChange)="setPreferences($event)"
+      (closed)="closeSettings()"
+    />
+  }
+</div>

@@ -1,13 +1,123 @@
-/* Global Styles */
-* {
+/* Archivo (SIL Open Font License) — latin subset with its width axis, bundled so the game works offline. */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url('/assets/fonts/archivo-latin.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light;
+
+  --bg: #f4f2ee;
+  --ink: #23211e;
+  --ink-soft: rgba(35, 33, 30, 0.64);
+  --ink-faint: rgba(35, 33, 30, 0.13);
+  --surface: #ffffff;
+  --surface-sunken: #ebe8e1;
+  --scrim: rgba(35, 33, 30, 0.45);
+
+  /* The clock: the screen is flooded with --fill, which drains away as time runs out.
+     Kept quiet on purpose: a soft tint, warming only for the last seconds. */
+  --fill: #e1dccf;
+  --fill-urgent: #edc6b6;
+  --danger: #b5483c;
+  --on-danger: #ffffff;
+
+  --font-display: 'Archivo', 'Arial Black', system-ui, sans-serif;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --bg: #131417;
+    --ink: #ecebe7;
+    --ink-soft: rgba(236, 235, 231, 0.66);
+    --ink-faint: rgba(236, 235, 231, 0.14);
+    --surface: #1e2025;
+    --surface-sunken: #17181c;
+    --scrim: rgba(0, 0, 0, 0.6);
+
+    --fill: #2a2e38;
+    --fill-urgent: #4d2b27;
+    --danger: #a5463c;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #131417;
+  --ink: #ecebe7;
+  --ink-soft: rgba(236, 235, 231, 0.66);
+  --ink-faint: rgba(236, 235, 231, 0.14);
+  --surface: #1e2025;
+  --surface-sunken: #17181c;
+  --scrim: rgba(0, 0, 0, 0.6);
+
+  --fill: #2a2e38;
+  --fill-urgent: #4d2b27;
+  --danger: #a5463c;
+}
+
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+html {
+  /* No double-tap zoom anywhere: a fast second tap must reach the game, not the browser. */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

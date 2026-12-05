@@ -1,0 +1,245 @@
+<div class="scrim" (click)="close()"></div>
+
+<div class="panel" #panel role="dialog" aria-modal="true" aria-labelledby="settings-title" tabindex="-1">
+  <header class="head">
+    <h2 id="settings-title">Settings</h2>
+    <button type="button" class="icon-button" aria-label="Close settings" (click)="close()">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  </header>
+
+  <div class="body">
+    <details class="how">
+      <summary>How to play</summary>
+      <ol>
+        <li>Letters flash by. Tap anywhere on the screen to stop on one.</li>
+        <li>The clock starts draining. Do whatever your rules ask for that letter.</li>
+        <li>Tap again to remove the letter and move on. If the clock runs dry first, you're out.</li>
+      </ol>
+      <p>The rest is yours to decide — everything below can be changed.</p>
+    </details>
+
+    <section>
+      <h3>Presets</h3>
+      <p class="note">Quick setups you can still customize.</p>
+      <div class="presets">
+        @for (preset of presets; track preset.name) {
+          <button
+            type="button"
+            class="preset"
+            [class.is-active]="isActivePreset(preset)"
+            [attr.aria-pressed]="isActivePreset(preset)"
+            (click)="usePreset(preset)"
+          >
+            <span class="preset-name">{{ preset.name }}</span>
+            <span class="preset-description">{{ preset.description }}</span>
+          </button>
+        }
+      </div>
+    </section>
+
+    <section>
+      <h3>Letters</h3>
+      <div class="field">
+        <label for="letters-input">Letters in play</label>
+        <input
+          id="letters-input"
+          class="text-input letters-input"
+          type="text"
+          [(ngModel)]="lettersText"
+          placeholder="ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+          autocomplete="off"
+          autocapitalize="characters"
+          autocorrect="off"
+          spellcheck="false"
+          [attr.aria-invalid]="!canSave"
+          aria-describedby="letters-summary"
+        />
+        <p id="letters-summary" class="note" [class.is-error]="!canSave">{{ lettersSummary }}</p>
+      </div>
+
+      <label class="toggle">
+        <span class="toggle-text">
+          <span class="toggle-title">Add the trump</span>
+          <span class="note">Puts a “?” in play alongside your letters.</span>
+        </span>
+        <input type="checkbox" role="switch" [(ngModel)]="draft.addTrump" />
+      </label>
+    </section>
+
+    <section>
+      <h3>Timing</h3>
+      <div class="field">
+        <label for="interval-input">Letter change interval</label>
+        <app-stepper
+          inputId="interval-input"
+          label="letter change interval"
+          unit="ms"
+          [min]="limits.letterChangeIntervalMs.min"
+          [max]="limits.letterChangeIntervalMs.max"
+          [step]="limits.letterChangeIntervalMs.step"
+          [(value)]="draft.letterChangeIntervalMs"
+        />
+        <p class="note">How long each letter stays on screen.</p>
+      </div>
+
+      <div class="field">
+        <label for="timer-input">Click timer</label>
+        <app-stepper
+          inputId="timer-input"
+          label="click timer"
+          unit="s"
+          [min]="limits.clickTimerSeconds.min"
+          [max]="limits.clickTimerSeconds.max"
+          [step]="limits.clickTimerSeconds.step"
+          [(value)]="draft.clickTimerSeconds"
+        />
+        <p class="note">The countdown that starts with your first tap.</p>
+      </div>
+
+      <div class="field">
+        <label for="cycle-countdown-input">Cycle countdown</label>
+        <app-stepper
+          inputId="cycle-countdown-input"
+          label="cycle countdown"
+          unit="s"
+          [min]="limits.cycleCountdownSeconds.min"
+          [max]="limits.cycleCountdownSeconds.max"
+          [step]="limits.cycleCountdownSeconds.step"
+          [(value)]="draft.cycleCountdownSeconds"
+        />
+        <p class="note">
+          A looping count shown before the first tap.
+          {{ draft.cycleCountdownSeconds === 0 ? 'Currently off.' : 'Set to 0 to turn it off.' }}
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <h3>Display</h3>
+      <label class="toggle">
+        <span class="toggle-text">
+          <span class="toggle-title">Show all letters</span>
+          <span class="note">Every letter becomes a card you tap directly, instead of one cycling letter.</span>
+        </span>
+        <input type="checkbox" role="switch" [(ngModel)]="draft.showAllLetters" />
+      </label>
+
+      <label class="toggle" [class.is-disabled]="!draft.showAllLetters">
+        <span class="toggle-text">
+          <span class="toggle-title">Shuffle the cards</span>
+          <span class="note">Scrambles the order each round. Needs “Show all letters”.</span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          [(ngModel)]="draft.randomizeLettersInShowAll"
+          [disabled]="!draft.showAllLetters"
+        />
+      </label>
+
+      <label class="toggle" [class.is-disabled]="draft.showAllLetters">
+        <span class="toggle-text">
+          <span class="toggle-title">Show removed letters</span>
+          <span class="note">Keeps a tracker at the bottom of the screen in single-letter mode.</span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          [(ngModel)]="draft.showRemovedLetters"
+          [disabled]="draft.showAllLetters"
+        />
+      </label>
+    </section>
+
+    <section>
+      <h3>When time runs out</h3>
+      <div class="field">
+        <label for="death-message-input">Message</label>
+        <input
+          id="death-message-input"
+          class="text-input"
+          type="text"
+          [(ngModel)]="draft.deathMessage"
+          [maxlength]="limits.deathMessageLength"
+          placeholder="YOU DIED"
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="field">
+        <label for="death-duration-input">Message duration</label>
+        <app-stepper
+          inputId="death-duration-input"
+          label="message duration"
+          unit="s"
+          [min]="limits.deathMessageDurationSeconds.min"
+          [max]="limits.deathMessageDurationSeconds.max"
+          [step]="limits.deathMessageDurationSeconds.step"
+          [(value)]="draft.deathMessageDurationSeconds"
+        />
+        @if (draft.deathMessageDurationSeconds === 0) {
+          <p class="note">At 0 the message is never shown.</p>
+        }
+      </div>
+    </section>
+
+    <section>
+      <h3>This device</h3>
+      <p class="note">These apply right away and don't restart the game.</p>
+
+      <label class="toggle">
+        <span class="toggle-text">
+          <span class="toggle-title">Sound</span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          [ngModel]="preferences.sound"
+          (ngModelChange)="setPreference('sound', $event)"
+        />
+      </label>
+
+      <label class="toggle">
+        <span class="toggle-text">
+          <span class="toggle-title">Vibration</span>
+          <span class="note">On phones that support it.</span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          [ngModel]="preferences.vibration"
+          (ngModelChange)="setPreference('vibration', $event)"
+        />
+      </label>
+
+      <div class="field">
+        <span class="field-label" id="theme-label">Theme</span>
+        <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
+          @for (theme of themes; track theme.value) {
+            <button
+              type="button"
+              role="radio"
+              [attr.aria-checked]="preferences.theme === theme.value"
+              [class.is-active]="preferences.theme === theme.value"
+              (click)="setPreference('theme', theme.value)"
+            >
+              {{ theme.label }}
+            </button>
+          }
+        </div>
+      </div>
+    </section>
+
+    <a class="coffee" [href]="buyMeACoffeeUrl" target="_blank" rel="noopener noreferrer">
+      If this helped you, consider buying me a coffee ☕
+    </a>
+  </div>
+
+  <footer class="actions">
+    <button type="button" class="button button-quiet" (click)="resetToDefaults()">Reset to defaults</button>
+    <button type="button" class="button button-primary" [disabled]="!canSave" (click)="save()">
+      {{ hasChanges ? 'Save & apply' : 'Done' }}
+    </button>
+  </footer>
+</div>

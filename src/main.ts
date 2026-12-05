@@ -9,7 +9,10 @@ bootstrapApplication(AppComponent, {
   providers: [
     provideRouter(routes),
     provideServiceWorker('ngsw-worker.js', {
-      enabled: !isDevMode()
+      enabled: !isDevMode(),
+      // The default waits for the app to go idle, which a game with a running letter
+      // timer never does, so offline support only arrived after a 30 second fallback.
+      registrationStrategy: 'registerWithDelay:2000'
     })
   ]
 }).catch(err => console.error(err));

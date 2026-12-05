@@ -5,10 +5,6 @@ import { LetterGameComponent } from './components/letter-game/letter-game.compon
   selector: 'app-root',
   standalone: true,
   imports: [LetterGameComponent],
-  templateUrl: './app.component.html',
-  styleUrl: './app.component.css'
+  template: '<app-letter-game />'
 })
-export class AppComponent {
-  title = 'Don\'t Tap';
-}
-
+export class AppComponent {}

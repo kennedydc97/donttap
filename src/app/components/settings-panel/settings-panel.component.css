@@ -1,0 +1,446 @@
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  animation: fade-in 0.2s ease both;
+}
+
+/* A bottom sheet on phones… */
+.panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 34rem;
+  max-height: calc(100dvh - var(--safe-top) - 1.5rem);
+  border-radius: 24px 24px 0 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.25);
+  animation: sheet-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  overflow: hidden;
+}
+
+.panel:focus {
+  outline: none;
+}
+
+/* …and a centered dialog once there is room for one. */
+@media (min-width: 640px) and (min-height: 560px) {
+  :host {
+    align-items: center;
+    padding: 1.5rem;
+  }
+
+  .panel {
+    max-height: min(46rem, calc(100dvh - 3rem));
+    border-radius: 24px;
+    animation-name: dialog-in;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 0.75rem 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--ink-faint);
+}
+
+h2 {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.icon-button:hover {
+  background: var(--ink-faint);
+}
+
+.icon-button svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.25rem 1.5rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+h3 {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+section > h3 + .note {
+  margin-top: -0.5rem;
+}
+
+.note {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.note.is-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* How to play */
+.how {
+  border-radius: 14px;
+  background: var(--surface-sunken);
+  padding: 0 1rem;
+}
+
+.how summary {
+  padding: 0.9rem 0;
+  font-weight: 650;
+  cursor: pointer;
+  list-style-position: outside;
+  margin-left: 1rem;
+}
+
+.how ol {
+  padding: 0 0 0 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  line-height: 1.45;
+  font-size: 0.95rem;
+}
+
+.how p {
+  padding: 0.75rem 0 1rem;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+/* Presets */
+.presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.preset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-height: 5rem;
+  padding: 0.8rem 0.9rem;
+  border: 2px solid var(--ink-faint);
+  border-radius: 14px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.1s ease;
+}
+
+/* The first preset leads the list on a row of its own. */
+.preset:first-child {
+  grid-column: 1 / -1;
+  min-height: 0;
+}
+
+.preset:hover {
+  border-color: var(--ink-soft);
+}
+
+.preset:active {
+  transform: scale(0.98);
+}
+
+.preset.is-active {
+  border-color: var(--ink);
+  background: var(--fill);
+}
+
+.preset-name {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.preset-description {
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.preset.is-active .preset-description {
+  color: var(--ink);
+}
+
+/* Fields */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.field > label,
+.field-label,
+.toggle-title {
+  font-size: 0.97rem;
+  font-weight: 600;
+}
+
+.text-input {
+  width: 100%;
+  height: 48px;
+  padding: 0 0.9rem;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--surface-sunken);
+  font-size: 1rem;
+  transition: border-color 0.15s ease;
+}
+
+.text-input::placeholder {
+  color: var(--ink-soft);
+  opacity: 0.7;
+}
+
+.text-input:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.text-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.letters-input {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Switches */
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.toggle.is-disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.toggle input {
+  flex: none;
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 52px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--ink-faint);
+  cursor: inherit;
+  transition: background-color 0.18s ease;
+}
+
+.toggle input::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.toggle input:checked {
+  background: var(--ink);
+}
+
+.toggle input:checked::after {
+  transform: translateX(20px);
+}
+
+/* Theme picker */
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-sunken);
+}
+
+.segmented button {
+  height: 40px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-weight: 600;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.segmented button.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.coffee {
+  align-self: center;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  text-align: center;
+  text-decoration: none;
+}
+
+.coffee:hover {
+  text-decoration: underline;
+}
+
+/* Actions */
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  padding: 0.9rem 1.5rem calc(0.9rem + var(--safe-bottom));
+  border-top: 1px solid var(--ink-faint);
+  background: var(--surface);
+}
+
+.button {
+  height: 52px;
+  padding: 0 1rem;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 0.97rem;
+  cursor: pointer;
+  transition:
+    transform 0.1s ease,
+    opacity 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.button-primary {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.button-quiet {
+  background: transparent;
+  border-color: var(--ink-faint);
+}
+
+.button-quiet:hover {
+  border-color: var(--ink-soft);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrim,
+  .panel {
+    animation: none;
+  }
+
+  .toggle input::after {
+    transition: none;
+  }
+}

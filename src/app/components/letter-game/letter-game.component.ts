@@ -1,649 +1,610 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { CommonModule } from '@angular/common';
-import { interval, Subscription, timer } from 'rxjs';
-import { take } from 'rxjs/operators';
+import { Component, ElementRef, HostListener, NgZone, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { SecondsCountdown } from '../../game/countdown';
+import { FeedbackService } from '../../game/feedback.service';
+import { GameConfig, Preferences, TRUMP, lettersInPlay, shuffle } from '../../game/game-config';
+import { SettingsStore } from '../../game/settings-store.service';
+import { SettingsPanelComponent } from '../settings-panel/settings-panel.component';
 
-// Default configuration - all game settings in one place
-const DEFAULT_GAME_CONFIG = {
-  letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'],
-  letterChangeIntervalMs: 300, // Time between letter changes (milliseconds)
-  clickTimerSeconds: 5, // Countdown duration after clicking a letter (seconds)
-  cycleCountdownSeconds: 5, // Countdown duration during letter cycling (0 = disabled, seconds)
-  showRemovedLetters: true, // Show/hide removed letters display
-  showAllLetters: false, // Show all letters in card/circle format
-  addTrump: false, // Add "?" (trump) symbol to the game
-  randomizeLettersInShowAll: false, // Randomize/shuffle letters in "show all letters" mode
-  deathMessage: 'YOU DIED', // Message to show when countdown ends
-  deathMessageDurationSeconds: 2 // Duration to show the death message (seconds)
-};
+/**
+ * Two touches landing closer together than this count as one tap. It is far below how fast
+ * anyone can tap twice on purpose, and stops two fingers arriving together from stopping
+ * a letter and removing it in the same instant.
+ */
+const TAP_GUARD_MS = 80;
 
-interface GameConfig {
-  letters: string[];
-  letterChangeIntervalMs: number;
-  clickTimerSeconds: number;
-  cycleCountdownSeconds: number;
-  showRemovedLetters: boolean;
-  showAllLetters: boolean;
-  addTrump: boolean;
-  randomizeLettersInShowAll: boolean;
-  deathMessage: string;
-  deathMessageDurationSeconds: number;
+/** The "no letters left" screen ignores taps this long, so a tap meant for the game can't dismiss it. */
+const FINISH_GUARD_MS = 700;
+
+interface Ripple {
+  id: number;
+  x: number;
+  y: number;
 }
-
-interface GamePreset {
-  name: string;
-  description?: string;
-  config: GameConfig;
-}
-
-const GAME_PRESETS: GamePreset[] = [
-  {
-    name: 'Party Mode',
-    description: 'Fast swaps, short clicks, high energy.',
-    config: {
-      letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'],
-      letterChangeIntervalMs: 200,
-      clickTimerSeconds: 3,
-      cycleCountdownSeconds: 0,
-      showRemovedLetters: false,
-      showAllLetters: false,
-      addTrump: true,
-      randomizeLettersInShowAll: false,
-      deathMessage: 'PARTY OVER',
-      deathMessageDurationSeconds: 1.5
-    }
-  },
-  {
-    name: 'Focus / Reaction Mode',
-    description: 'Fewer letters, ultra-fast reactions.',
-    config: {
-      letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'],
-      letterChangeIntervalMs: 140,
-      clickTimerSeconds: 2,
-      cycleCountdownSeconds: 0,
-      showRemovedLetters: true,
-      showAllLetters: false,
-      addTrump: false,
-      randomizeLettersInShowAll: false,
-      deathMessage: 'TOO SLOW',
-      deathMessageDurationSeconds: 1.5
-    }
-  },
-  {
-    name: 'Classroom Mode',
-    description: 'All letters visible for group play.',
-    config: {
-      letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'],
-      letterChangeIntervalMs: 300,
-      clickTimerSeconds: 10,
-      cycleCountdownSeconds: 0,
-      showRemovedLetters: true,
-      showAllLetters: true,
-      addTrump: false,
-      randomizeLettersInShowAll: false,
-      deathMessage: 'TRY AGAIN',
-      deathMessageDurationSeconds: 2
-    }
-  },
-  {
-    name: 'Elimination Mode',
-    description: 'Steady pace, rising pressure.',
-    config: {
-      letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'],
-      letterChangeIntervalMs: 280,
-      clickTimerSeconds: 4,
-      cycleCountdownSeconds: 5,
-      showRemovedLetters: true,
-      showAllLetters: false,
-      addTrump: false,
-      randomizeLettersInShowAll: false,
-      deathMessage: 'ELIMINATED',
-      deathMessageDurationSeconds: 2
-    }
-  }
-];
 
 @Component({
   selector: 'app-letter-game',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [SettingsPanelComponent],
   templateUrl: './letter-game.component.html',
-  styleUrls: ['./letter-game.component.css']
+  styleUrl: './letter-game.component.css'
 })
 export class LetterGameComponent implements OnInit, OnDestroy {
-  // Game configuration (user-configurable)
-  gameConfig: GameConfig = { ...DEFAULT_GAME_CONFIG };
-  presets: GamePreset[] = GAME_PRESETS;
-  readonly buyMeACoffeeUrl: string = 'https://www.buymeacoffee.com/kennedydc';
-  
-  // Settings UI state
-  showSettings: boolean = false;
-  lettersInput: string = this.gameConfig.letters.join('');
-  letterChangeIntervalMsInput: number = this.gameConfig.letterChangeIntervalMs;
-  clickTimerSecondsInput: number = this.gameConfig.clickTimerSeconds;
-  cycleCountdownSecondsInput: number = this.gameConfig.cycleCountdownSeconds;
-  showRemovedLettersInput: boolean = this.gameConfig.showRemovedLetters;
-  showAllLettersInput: boolean = this.gameConfig.showAllLetters;
-  addTrumpInput: boolean = this.gameConfig.addTrump;
-  randomizeLettersInShowAllInput: boolean = this.gameConfig.randomizeLettersInShowAll;
-  deathMessageInput: string = this.gameConfig.deathMessage;
-  deathMessageDurationSecondsInput: number = this.gameConfig.deathMessageDurationSeconds;
+  private readonly store = inject(SettingsStore);
+  private readonly feedback = inject(FeedbackService);
+  private readonly zone = inject(NgZone);
 
-  // Current state
-  currentLetter: string = '';
-  availableLetters: string[] = [...this.gameConfig.letters];
-  removedLetters: string[] = [];
-  isCycling: boolean = true;
-  isCountdownActive: boolean = false;
-  hasGameStarted: boolean = false;
-  countdownValue: number = 0;
-  cycleCountdownValue: number = 0;
-  isCycleCountdownActive: boolean = false;
-  shuffledLettersForDisplay: string[] = []; // Cached shuffled letters for display
-  showDeathMessage: boolean = false; // Whether to show the death message
+  config: GameConfig = this.store.loadConfig();
+  preferences: Preferences = this.store.loadPreferences();
 
-  // Subscriptions
-  private letterCycleSubscription?: Subscription;
-  private countdownSubscription?: Subscription;
-  private cycleCountdownSubscription?: Subscription;
-  private deathMessageSubscription?: Subscription;
+  /** Every letter of the round, in the order it is displayed. */
+  displayLetters: string[] = [];
+  /** Letters still in play. */
+  availableLetters: string[] = [];
+  removedLetters = new Set<string>();
+  currentLetter = '';
+
+  /** True while letters are flashing by (single-letter mode only). */
+  isCycling = false;
+  /** True from the first tap of a round. */
+  hasStarted = false;
+  /** True once every letter is gone, until the next round starts. */
+  isFinished = false;
+  timeouts = 0;
+
+  showDeathMessage = false;
+  settingsOpen = false;
+  ripples: Ripple[] = [];
+  gridColumns = 5;
+  /** Text for screen readers; updated on events, not on every letter change. */
+  announcement = '';
+
+  /** The clock that matters: runs from the first tap, and costs a letter when it hits zero. */
+  readonly countdown = new SecondsCountdown(
+    (value) => this.onCountdownTick(value),
+    () => this.onCountdownExpired()
+  );
+
+  /** The looping count shown before the first tap. Purely visual. */
+  readonly cycleCountdown = new SecondsCountdown(
+    () => undefined,
+    () => this.startCycleCountdown()
+  );
+
+  @ViewChild('fill', { static: true }) private fill!: ElementRef<HTMLElement>;
+  @ViewChild('settingsButton', { static: true }) private settingsButton!: ElementRef<HTMLButtonElement>;
+
+  @ViewChild('grid') set gridElement(ref: ElementRef<HTMLElement> | undefined) {
+    this.gridObserver?.disconnect();
+    this.grid = ref?.nativeElement;
+    if (this.grid) {
+      this.gridObserver ??= new ResizeObserver(() => this.zone.run(() => this.layoutGrid()));
+      this.gridObserver.observe(this.grid);
+    }
+  }
+
+  private grid: HTMLElement | undefined;
+  private gridObserver: ResizeObserver | undefined;
+  private letterTimer: ReturnType<typeof setInterval> | undefined;
+  private deathTimer: ReturnType<typeof setTimeout> | undefined;
+  private drain: Animation | undefined;
+  private wakeLock: WakeLockSentinel | undefined;
+  private paused = false;
+  private settingsOpenedByKeyboard = false;
+  private lastTapAt = -Infinity;
+  private finishedAt = 0;
+  private nextRippleId = 0;
+  private readonly darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
+  private readonly onSchemeChange = () => this.syncThemeColor();
 
   ngOnInit(): void {
-    // Initialize input values to match current config
-    this.syncInputsFromConfig();
-    
-    this.initializeGame();
-  }
-
-  /**
-   * Gets the actual letters array including trump if enabled
-   */
-  private getActualLetters(): string[] {
-    const letters = [...this.gameConfig.letters];
-    if (this.gameConfig.addTrump && !letters.includes('?')) {
-      letters.push('?');
-    }
-    return letters;
-  }
-
-  /**
-   * Shuffles an array using Fisher-Yates algorithm
-   */
-  private shuffleArray<T>(array: T[]): T[] {
-    const shuffled = [...array];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    return shuffled;
-  }
-
-  /**
-   * Gets the actual letters array for display (public method for template)
-   */
-  getActualLettersForDisplay(): string[] {
-    const letters = this.getActualLetters();
-    
-    // If in "show all letters" mode and randomize is enabled, return shuffled version
-    if (this.gameConfig.showAllLetters && this.gameConfig.randomizeLettersInShowAll) {
-      // Use cached shuffled letters (generated on initialization/restart)
-      // If cache is empty (shouldn't happen, but safety check), generate it
-      if (this.shuffledLettersForDisplay.length === 0) {
-        this.shuffledLettersForDisplay = this.shuffleArray(letters);
-      }
-      return this.shuffledLettersForDisplay;
-    }
-    
-    // Otherwise return letters in their original order
-    return letters;
-  }
-
-  /**
-   * Initializes the game with current configuration
-   */
-  private initializeGame(): void {
-    this.availableLetters = this.getActualLetters();
-    this.removedLetters = [];
-    // Reset shuffled letters cache to force reshuffle if needed
-    this.shuffledLettersForDisplay = [];
-    this.hasGameStarted = false;
-    // Set an initial letter before starting the cycle (only in single letter mode)
-    if (!this.gameConfig.showAllLetters && this.availableLetters.length > 0) {
-      const randomIndex = Math.floor(Math.random() * this.availableLetters.length);
-      this.currentLetter = this.availableLetters[randomIndex];
-    } else {
-      this.currentLetter = '';
-    }
-    this.startLetterCycling();
+    this.applyPreferences();
+    this.darkScheme.addEventListener('change', this.onSchemeChange);
+    this.restartGame();
   }
 
   ngOnDestroy(): void {
-    this.cleanup();
+    this.stopEverything();
+    this.gridObserver?.disconnect();
+    this.darkScheme.removeEventListener('change', this.onSchemeChange);
+    void this.wakeLock?.release().catch(() => undefined);
+  }
+
+  // ---------------------------------------------------------------- view state
+
+  /** A letter is frozen on screen and the clock is running on it. */
+  get isLocked(): boolean {
+    return this.hasStarted && !this.isCycling && !this.isFinished && !this.config.showAllLetters;
+  }
+
+  /** The last seconds of the clock, when the screen turns red. */
+  get isUrgent(): boolean {
+    if (!this.countdown.active) {
+      return false;
+    }
+    const total = this.countdown.total;
+    const threshold = total >= 6 ? 3 : total >= 4 ? 2 : 1;
+    return this.countdown.value <= threshold;
+  }
+
+  get hint(): string {
+    if (this.config.showAllLetters) {
+      return this.hasStarted ? 'Tap a letter' : 'Tap a letter to start';
+    }
+    if (this.isLocked) {
+      return 'Tap again to remove it';
+    }
+    return this.hasStarted ? 'Tap to stop' : 'Tap anywhere to stop';
+  }
+
+  get stageLabel(): string {
+    if (this.isFinished) {
+      return 'No letters left. Play again';
+    }
+    return this.isLocked ? `Remove ${this.spoken(this.currentLetter)}` : 'Stop the letter';
+  }
+
+  get remainingSummary(): string {
+    return `${this.availableLetters.length} of ${this.displayLetters.length} left`;
+  }
+
+  // --------------------------------------------------------------------- input
+
+  /**
+   * Every tap on the game arrives here.
+   *
+   * It listens for `pointerdown`, not `click`: a click only fires when the finger lifts, is
+   * cancelled if the finger drifts, and never fires for a second finger while one is already
+   * resting on the screen. `pointerdown` fires the instant any finger lands, on the letter
+   * that is showing at that moment.
+   */
+  onPointerDown(event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    this.handleTap({ x: event.clientX, y: event.clientY }, event.target as Element | null);
   }
 
   /**
-   * Starts the automatic letter cycling
+   * On touch screens the browser only counts a touch as "the user interacted" when the finger
+   * lifts, and it refuses to start audio before that. So sound and the screen wake lock are
+   * (re)requested here too; without it the first tap of a visit would stay silent for good.
    */
-  private startLetterCycling(): void {
-    // Clean up any existing subscription
-    if (this.letterCycleSubscription) {
-      this.letterCycleSubscription.unsubscribe();
+  @HostListener('document:pointerup')
+  @HostListener('document:touchend')
+  onGestureEnd(): void {
+    this.feedback.unlock();
+    if (this.hasStarted) {
+      this.keepScreenAwake();
     }
+  }
 
-    if (this.availableLetters.length === 0) {
-      this.currentLetter = '';
+  /** Cards are real buttons so they can be reached by keyboard; pointer presses are handled above. */
+  onCardKeyboardClick(event: MouseEvent, letter: string): void {
+    if (event.detail === 0) {
+      this.handleTap(undefined, event.currentTarget as Element, letter);
+    }
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    if (this.settingsOpen || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    const onControl = (event.target as Element | null)?.closest('button, a, input, select, textarea');
+
+    if ((event.key === ' ' || event.key === 'Enter') && !onControl) {
+      event.preventDefault();
+      this.handleTap();
       return;
     }
 
-    this.isCycling = !this.gameConfig.showAllLetters;
-
-    // Start cycle countdown only when cycling is active
-    if (this.isCycling && this.gameConfig.cycleCountdownSeconds > 0) {
-      this.startCycleCountdown();
-    } else {
-      this.resetCycleCountdown();
-    }
-
-    // Only cycle letters if not in "show all letters" mode
-    if (!this.gameConfig.showAllLetters) {
-      // Use RxJS interval for letter cycling
-      this.letterCycleSubscription = interval(this.gameConfig.letterChangeIntervalMs)
-        .subscribe(() => {
-          if (this.isCycling && this.availableLetters.length > 0) {
-            // Randomly select next letter from available letters
-            const randomIndex = Math.floor(Math.random() * this.availableLetters.length);
-            this.currentLetter = this.availableLetters[randomIndex];
-          }
-        });
-    } else {
-      // In "show all letters" mode, no cycling - set to empty or first available
-      this.currentLetter = '';
+    // With every letter on screen, typing a letter picks its card.
+    if (this.config.showAllLetters && !this.isFinished && event.key.length === 1) {
+      const letter = event.key.toUpperCase();
+      if (this.availableLetters.includes(letter)) {
+        event.preventDefault();
+        this.handleTap(undefined, null, letter);
+      }
     }
   }
 
-  /**
-   * Starts the cycle countdown timer (doesn't remove letters, just visual)
-   */
-  private startCycleCountdown(): void {
-    // Clean up any existing cycle countdown subscription
-    if (this.cycleCountdownSubscription) {
-      this.cycleCountdownSubscription.unsubscribe();
+  private handleTap(point?: { x: number; y: number }, target?: Element | null, letter?: string): void {
+    if (this.settingsOpen) {
+      return;
+    }
+    const now = performance.now();
+    if (now - this.lastTapAt < TAP_GUARD_MS) {
+      return;
+    }
+    this.lastTapAt = now;
+
+    this.feedback.unlock();
+    this.keepScreenAwake();
+    if (point) {
+      this.addRipple(point);
     }
 
-    this.isCycleCountdownActive = true;
-    this.cycleCountdownValue = this.gameConfig.cycleCountdownSeconds;
-
-    // Use RxJS timer for cycle countdown (emits every second)
-    this.cycleCountdownSubscription = timer(0, 1000)
-      .pipe(take(this.gameConfig.cycleCountdownSeconds + 1))
-      .subscribe((elapsed) => {
-        this.cycleCountdownValue = this.gameConfig.cycleCountdownSeconds - elapsed;
-
-        if (this.cycleCountdownValue <= 0) {
-          // Cycle countdown reached 0 - restart it if still cycling
-          this.resetCycleCountdown();
-          if (this.isCycling && this.gameConfig.cycleCountdownSeconds > 0) {
-            this.startCycleCountdown();
-          }
-        }
-      });
-  }
-
-  /**
-   * Resets the cycle countdown timer
-   */
-  private resetCycleCountdown(): void {
-    this.isCycleCountdownActive = false;
-    this.cycleCountdownValue = 0;
-
-    if (this.cycleCountdownSubscription) {
-      this.cycleCountdownSubscription.unsubscribe();
-      this.cycleCountdownSubscription = undefined;
-    }
-  }
-
-  /**
-   * Handles letter click/tap
-   */
-  onLetterClick(): void {
-    if (this.gameConfig.showAllLetters) {
+    if (this.isFinished) {
+      if (now - this.finishedAt >= FINISH_GUARD_MS) {
+        this.restartGame();
+      }
       return;
     }
 
-    if (!this.hasGameStarted) {
-      // First click - stop cycling and start countdown
-      this.hasGameStarted = true;
-      this.stopCycling();
-      this.startCountdown();
+    if (this.config.showAllLetters) {
+      const picked = letter ?? target?.closest('[data-letter]')?.getAttribute('data-letter');
+      if (picked) {
+        this.pickCard(picked);
+      }
       return;
     }
 
     if (this.isCycling) {
-      // Click during cycling - freeze on current letter, keep countdown running
-      this.stopCycling();
-      this.ensureCountdownRunning();
+      // Freeze on the letter that is showing. The clock starts with the first tap and
+      // afterwards is already running.
+      this.hasStarted = true;
+      this.cycleCountdown.stop();
+      this.stopLetterTimer();
+      this.isCycling = false;
+      if (!this.countdown.active) {
+        this.startCountdown();
+      }
+      this.feedback.play('lock');
+      this.announce(`${this.spoken(this.currentLetter)}. ${this.countdown.value} seconds.`);
       return;
     }
 
-    if (this.isCountdownActive) {
-      // Click during countdown - remove letter and resume cycling
-      this.removeCurrentLetter();
-
-      // If no letters remain after removal, reset the game
-      if (this.availableLetters.length === 0) {
-        this.restartGame();
-      } else {
-        this.resumeCycling();
-        this.restartCountdown();
-      }
-    } else {
-      // Safety: if countdown somehow isn't active, start it
-      this.startCountdown();
+    // A letter is frozen: this tap beats the clock. Remove it and move on.
+    this.removeLetter(this.currentLetter);
+    this.feedback.play('clear');
+    if (this.availableLetters.length === 0) {
+      this.finish(true);
+      return;
     }
-  }
-
-  /**
-   * Stops letter cycling
-   */
-  private stopCycling(): void {
-    this.isCycling = false;
-    this.resetCycleCountdown();
-  }
-
-  /**
-   * Resumes letter cycling
-   */
-  private resumeCycling(): void {
-    this.startLetterCycling();
-  }
-
-  /**
-   * Starts the countdown timer
-   */
-  private startCountdown(): void {
-    this.isCountdownActive = true;
-    this.countdownValue = this.gameConfig.clickTimerSeconds;
-
-    // Clean up any existing countdown subscription
-    if (this.countdownSubscription) {
-      this.countdownSubscription.unsubscribe();
-    }
-
-    // Use RxJS timer for countdown (emits every second)
-    this.countdownSubscription = timer(0, 1000)
-      .pipe(take(this.gameConfig.clickTimerSeconds + 1))
-      .subscribe((elapsed) => {
-        this.countdownValue = this.gameConfig.clickTimerSeconds - elapsed;
-
-        if (this.countdownValue <= 0) {
-          this.handleCountdownExpired();
-        }
-      });
-  }
-
-  /**
-   * Ensures the countdown is running after the game has started
-   */
-  private ensureCountdownRunning(): void {
-    if (this.hasGameStarted && !this.isCountdownActive) {
-      this.startCountdown();
-    }
-  }
-
-  /**
-   * Restarts the countdown timer
-   */
-  private restartCountdown(): void {
-    this.resetCountdown();
+    this.startCycling();
     this.startCountdown();
   }
 
-  /**
-   * Handles countdown reaching 0
-   */
-  private handleCountdownExpired(): void {
-    // Only remove letters on countdown expiry in single-letter mode
-    if (!this.gameConfig.showAllLetters) {
-      this.removeCurrentLetter();
-    }
-
-    this.showDeathMessageForDuration();
-
-    // If no letters remain after removal, reset the game
-    if (this.availableLetters.length === 0) {
-      this.restartGame();
+  private pickCard(letter: string): void {
+    if (!this.availableLetters.includes(letter)) {
       return;
     }
-
-    if (!this.gameConfig.showAllLetters) {
-      // Resume cycling in normal mode
-      this.resumeCycling();
+    this.hasStarted = true;
+    this.currentLetter = letter;
+    this.removeLetter(letter);
+    this.feedback.play('clear');
+    this.announce(`${this.spoken(letter)} removed. ${this.remainingSummary}.`);
+    if (this.availableLetters.length === 0) {
+      this.finish(true);
+      return;
     }
-
-    // Countdown continues running after reaching 0
-    this.restartCountdown();
+    this.startCountdown();
   }
 
-  /**
-   * Resets the countdown timer
-   */
-  private resetCountdown(): void {
-    this.isCountdownActive = false;
-    this.countdownValue = 0;
+  // ---------------------------------------------------------------- game rules
 
-    if (this.countdownSubscription) {
-      this.countdownSubscription.unsubscribe();
-      this.countdownSubscription = undefined;
+  restartGame(): void {
+    this.stopEverything();
+
+    const letters = lettersInPlay(this.config);
+    this.displayLetters =
+      this.config.showAllLetters && this.config.randomizeLettersInShowAll ? shuffle(letters) : letters;
+    this.availableLetters = [...letters];
+    this.removedLetters = new Set();
+    this.currentLetter = '';
+    this.hasStarted = false;
+    this.isFinished = false;
+    this.isCycling = false;
+    this.timeouts = 0;
+    this.showDeathMessage = false;
+    this.announcement = '';
+    this.layoutGrid();
+
+    if (!this.config.showAllLetters) {
+      this.startCycling();
+      this.startCycleCountdown();
     }
   }
 
-  /**
-   * Removes the current letter from the available letters list
-   */
-  private removeCurrentLetter(): void {
-    const index = this.availableLetters.indexOf(this.currentLetter);
+  private startCycling(): void {
+    this.stopLetterTimer();
+    this.isCycling = true;
+    this.showNextLetter();
+    if (!this.paused) {
+      this.startLetterTimer();
+    }
+  }
+
+  private startLetterTimer(): void {
+    this.letterTimer = setInterval(() => this.showNextLetter(), this.config.letterChangeIntervalMs);
+  }
+
+  private stopLetterTimer(): void {
+    clearInterval(this.letterTimer);
+    this.letterTimer = undefined;
+  }
+
+  /** Picks a random letter, never the one already showing, so every change is visible. */
+  private showNextLetter(): void {
+    const pool = this.availableLetters;
+    if (pool.length === 0) {
+      return;
+    }
+    let next = pool[Math.floor(Math.random() * pool.length)];
+    if (pool.length > 1 && next === this.currentLetter) {
+      next = pool[(pool.indexOf(next) + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length];
+    }
+    this.currentLetter = next;
+  }
+
+  private startCycleCountdown(): void {
+    if (this.config.cycleCountdownSeconds > 0 && this.isCycling && !this.hasStarted) {
+      this.cycleCountdown.start(this.config.cycleCountdownSeconds, this.paused);
+    }
+  }
+
+  private startCountdown(): void {
+    const seconds = this.config.clickTimerSeconds;
+    this.countdown.start(seconds, this.paused);
+    this.startDrain(seconds * 1000);
+  }
+
+  private onCountdownTick(value: number): void {
+    if (this.isUrgent) {
+      this.feedback.play('tick');
+    }
+    // Keep the drain in step with the clock if a timer ran late.
+    if (this.drain && !this.paused) {
+      this.drain.currentTime = (this.countdown.total - value) * 1000;
+    }
+  }
+
+  /** Time is up: the letter on screen is lost, the message flashes, and play carries on. */
+  private onCountdownExpired(): void {
+    this.timeouts += 1;
+    if (!this.config.showAllLetters) {
+      this.removeLetter(this.currentLetter);
+    }
+    this.flashDeathMessage();
+    this.feedback.play('death');
+    this.announce(this.config.deathMessage);
+
+    if (this.availableLetters.length === 0) {
+      this.finish(false);
+      return;
+    }
+    if (!this.config.showAllLetters) {
+      this.startCycling();
+    }
+    this.startCountdown();
+  }
+
+  private removeLetter(letter: string): void {
+    const index = this.availableLetters.indexOf(letter);
     if (index > -1) {
       this.availableLetters.splice(index, 1);
-      // Add to removed letters list if not already there
-      if (!this.removedLetters.includes(this.currentLetter)) {
-        this.removedLetters.push(this.currentLetter);
-        // Sort removed letters for better display
-        this.removedLetters.sort();
-      }
+      this.removedLetters.add(letter);
     }
   }
 
-  /**
-   * Shows the death message for the configured duration
-   */
-  private showDeathMessageForDuration(): void {
-    // Clean up any existing death message subscription
-    if (this.deathMessageSubscription) {
-      this.deathMessageSubscription.unsubscribe();
+  private finish(cleared: boolean): void {
+    this.stopLetterTimer();
+    this.countdown.stop();
+    this.cycleCountdown.stop();
+    this.stopDrain();
+    this.isCycling = false;
+    this.isFinished = true;
+    this.finishedAt = performance.now();
+    if (cleared) {
+      this.feedback.play('finish');
     }
-
-    // Show the message
-    this.showDeathMessage = true;
-
-    // Hide the message after the configured duration
-    this.deathMessageSubscription = timer(this.gameConfig.deathMessageDurationSeconds * 1000)
-      .subscribe(() => {
-        this.showDeathMessage = false;
-        this.deathMessageSubscription = undefined;
-      });
+    this.announce('No letters left. Tap to play again.');
   }
 
-  /**
-   * Checks if a letter is removed
-   */
-  isLetterRemoved(letter: string): boolean {
-    return this.removedLetters.includes(letter);
-  }
-
-  /**
-   * Handles letter card click in "show all letters" mode
-   */
-  onLetterCardClick(letter: string): void {
-    // In "show all letters" mode, any non-removed letter can be clicked
-    if (!this.isLetterRemoved(letter)) {
-      // Set current letter and handle the click
-      this.currentLetter = letter;
-      if (!this.hasGameStarted) {
-        this.hasGameStarted = true;
-      }
-
-      this.removeCurrentLetter();
-
-      if (this.availableLetters.length === 0) {
-        this.restartGame();
-        return;
-      }
-
-      this.restartCountdown();
+  private flashDeathMessage(): void {
+    clearTimeout(this.deathTimer);
+    const duration = this.config.deathMessageDurationSeconds * 1000;
+    this.showDeathMessage = duration > 0 && this.config.deathMessage.length > 0;
+    if (this.showDeathMessage) {
+      this.deathTimer = setTimeout(() => (this.showDeathMessage = false), duration);
     }
   }
 
-  /**
-   * Restarts the game to initial state
-   */
-  restartGame(): void {
-    this.cleanup();
-    this.availableLetters = this.getActualLetters();
-    this.removedLetters = [];
-    this.currentLetter = '';
-    this.isCycling = !this.gameConfig.showAllLetters;
-    this.isCountdownActive = false;
-    this.hasGameStarted = false;
-    this.countdownValue = 0;
-    this.isCycleCountdownActive = false;
-    this.cycleCountdownValue = 0;
-    this.showDeathMessage = false;
-    // Reset shuffled letters cache to generate new shuffle on next display
-    this.shuffledLettersForDisplay = [];
-    this.startLetterCycling();
+  // ------------------------------------------------------------------ settings
+
+  openSettings(event: MouseEvent): void {
+    this.settingsOpenedByKeyboard = event.detail === 0;
+    this.settingsOpen = true;
+    this.syncPause();
   }
 
-  /**
-   * Toggles the settings panel
-   */
-  toggleSettings(): void {
-    this.showSettings = !this.showSettings;
-    if (this.showSettings) {
-      // Update input values to current config when opening
-      this.syncInputsFromConfig();
+  closeSettings(): void {
+    this.settingsOpen = false;
+    this.syncPause();
+    // Keyboard users go back to where they were. For everyone else nothing keeps focus,
+    // so Space and Enter go straight back to playing instead of reopening the sheet.
+    if (this.settingsOpenedByKeyboard) {
+      this.settingsButton.nativeElement.focus();
     }
   }
 
-  /**
-   * Saves the configuration and applies it to the game
-   */
-  saveConfig(): void {
-    // Parse letters from input string (remove non-letter characters, convert to uppercase, unique)
-    const parsedLetters = this.lettersInput
-      .toUpperCase()
-      .split('')
-      .filter(char => /[A-Z]/.test(char))
-      .filter((char, index, arr) => arr.indexOf(char) === index); // Remove duplicates
-
-    if (parsedLetters.length === 0) {
-      alert('Please enter at least one letter (A-Z)');
-      return;
-    }
-
-    // Validate numeric inputs
-    if (this.letterChangeIntervalMsInput < 10 || this.letterChangeIntervalMsInput > 5000) {
-      alert('Letter change interval must be between 10 and 5000 milliseconds');
-      return;
-    }
-
-    if (this.clickTimerSecondsInput < 1 || this.clickTimerSecondsInput > 60) {
-      alert('Click timer must be between 1 and 60 seconds');
-      return;
-    }
-
-    if (this.cycleCountdownSecondsInput < 0 || this.cycleCountdownSecondsInput > 60) {
-      alert('Cycle countdown must be between 0 (disabled) and 60 seconds');
-      return;
-    }
-
-    // Update configuration
-    this.gameConfig.letters = parsedLetters;
-    this.gameConfig.letterChangeIntervalMs = this.letterChangeIntervalMsInput;
-    this.gameConfig.clickTimerSeconds = this.clickTimerSecondsInput;
-    this.gameConfig.cycleCountdownSeconds = this.cycleCountdownSecondsInput;
-    this.gameConfig.showRemovedLetters = this.showRemovedLettersInput;
-    this.gameConfig.showAllLetters = this.showAllLettersInput;
-    this.gameConfig.addTrump = this.addTrumpInput;
-    this.gameConfig.randomizeLettersInShowAll = this.randomizeLettersInShowAllInput;
-
-    // Restart game with new configuration
-    this.restartGame();
-    
-    // Close settings
-    this.showSettings = false;
-  }
-
-  /**
-   * Resets configuration to defaults
-   */
-  resetToDefaults(): void {
-    this.gameConfig = { ...DEFAULT_GAME_CONFIG };
-    this.syncInputsFromConfig();
+  onRestartClick(event: MouseEvent): void {
+    this.releasePointerFocus(event);
     this.restartGame();
   }
 
-  /**
-   * Applies a preset configuration instantly
-   */
-  applyPreset(preset: GamePreset): void {
-    this.gameConfig = {
-      ...preset.config,
-      letters: [...preset.config.letters]
-    };
-    this.syncInputsFromConfig();
+  applyConfig(config: GameConfig): void {
+    this.config = config;
+    this.store.saveConfig(config);
+    this.closeSettings();
     this.restartGame();
   }
 
-  /**
-   * Syncs form inputs with current configuration
-   */
-  private syncInputsFromConfig(): void {
-    this.lettersInput = this.gameConfig.letters.join('');
-    this.letterChangeIntervalMsInput = this.gameConfig.letterChangeIntervalMs;
-    this.clickTimerSecondsInput = this.gameConfig.clickTimerSeconds;
-    this.cycleCountdownSecondsInput = this.gameConfig.cycleCountdownSeconds;
-    this.showRemovedLettersInput = this.gameConfig.showRemovedLetters;
-    this.showAllLettersInput = this.gameConfig.showAllLetters;
-    this.addTrumpInput = this.gameConfig.addTrump;
-    this.randomizeLettersInShowAllInput = this.gameConfig.randomizeLettersInShowAll;
-    this.deathMessageInput = this.gameConfig.deathMessage;
-    this.deathMessageDurationSecondsInput = this.gameConfig.deathMessageDurationSeconds;
+  setPreferences(preferences: Preferences): void {
+    this.preferences = preferences;
+    this.store.savePreferences(preferences);
+    this.applyPreferences();
+  }
+
+  toggleSound(event: MouseEvent): void {
+    this.releasePointerFocus(event);
+    this.setPreferences({ ...this.preferences, sound: !this.preferences.sound });
+    this.feedback.unlock();
+    this.feedback.play('lock');
+  }
+
+  private applyPreferences(): void {
+    this.feedback.soundEnabled = this.preferences.sound;
+    this.feedback.vibrationEnabled = this.preferences.vibration;
+
+    const root = document.documentElement;
+    if (this.preferences.theme === 'auto') {
+      root.removeAttribute('data-theme');
+    } else {
+      root.setAttribute('data-theme', this.preferences.theme);
+    }
+    this.syncThemeColor();
+  }
+
+  /** Matches the browser chrome to the page background. */
+  private syncThemeColor(): void {
+    const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    if (background) {
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background);
+    }
+  }
+
+  // ------------------------------------------------------------- pause / wake
+
+  @HostListener('document:visibilitychange')
+  onVisibilityChange(): void {
+    this.syncPause();
+    if (!document.hidden && this.hasStarted) {
+      this.keepScreenAwake();
+    }
+  }
+
+  /** The game stands still while the settings are open or the tab is in the background. */
+  private syncPause(): void {
+    const shouldPause = this.settingsOpen || document.hidden;
+    if (shouldPause === this.paused) {
+      return;
+    }
+    this.paused = shouldPause;
+
+    if (shouldPause) {
+      this.countdown.pause();
+      this.cycleCountdown.pause();
+      this.stopLetterTimer();
+      this.drain?.pause();
+      return;
+    }
+    this.countdown.resume();
+    this.cycleCountdown.resume();
+    if (this.isCycling) {
+      this.startLetterTimer();
+    }
+    if (this.drain?.playState === 'paused') {
+      this.drain.play();
+    }
+  }
+
+  /** A phone lying on the table must not dim mid-round. Released by the browser when the tab hides. */
+  private keepScreenAwake(): void {
+    if (!('wakeLock' in navigator) || (this.wakeLock && !this.wakeLock.released)) {
+      return;
+    }
+    navigator.wakeLock
+      .request('screen')
+      .then((lock) => (this.wakeLock = lock))
+      .catch(() => undefined);
+  }
+
+  // ------------------------------------------------------------------- visuals
+
+  /** Floods the screen and lets it drain over the length of the clock. */
+  private startDrain(durationMs: number): void {
+    this.stopDrain();
+    const element = this.fill.nativeElement;
+    if (typeof element.animate !== 'function') {
+      return;
+    }
+    this.drain = element.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0)' }], {
+      duration: durationMs,
+      easing: 'linear',
+      fill: 'forwards'
+    });
+    if (this.paused) {
+      this.drain.pause();
+    }
+  }
+
+  private stopDrain(): void {
+    this.drain?.cancel();
+    this.drain = undefined;
+  }
+
+  private addRipple(point: { x: number; y: number }): void {
+    this.ripples.push({ id: this.nextRippleId++, ...point });
+    // Never let a burst of taps pile up nodes if an animation end is missed.
+    if (this.ripples.length > 8) {
+      this.ripples.shift();
+    }
+  }
+
+  removeRipple(ripple: Ripple): void {
+    this.ripples = this.ripples.filter((r) => r !== ripple);
   }
 
   /**
-   * Cleans up all subscriptions
+   * Chooses the column count that gives the cards the largest tap target the space allows,
+   * whatever the screen shape and however many letters are in play.
    */
-  private cleanup(): void {
-    if (this.letterCycleSubscription) {
-      this.letterCycleSubscription.unsubscribe();
-      this.letterCycleSubscription = undefined;
+  private layoutGrid(): void {
+    const count = this.displayLetters.length;
+    if (!this.grid || count === 0) {
+      return;
     }
+    const { width, height } = this.grid.getBoundingClientRect();
+    if (width === 0 || height === 0) {
+      return;
+    }
+    let best = { columns: 1, size: 0 };
+    for (let columns = 1; columns <= count; columns++) {
+      const rows = Math.ceil(count / columns);
+      const size = Math.min(width / columns, height / rows);
+      if (size > best.size) {
+        best = { columns, size };
+      }
+    }
+    this.gridColumns = best.columns;
+    this.grid.style.setProperty('--cell', `${Math.floor(best.size)}px`);
+  }
 
-    if (this.countdownSubscription) {
-      this.countdownSubscription.unsubscribe();
-      this.countdownSubscription = undefined;
-    }
+  // ------------------------------------------------------------------- helpers
 
-    if (this.cycleCountdownSubscription) {
-      this.cycleCountdownSubscription.unsubscribe();
-      this.cycleCountdownSubscription = undefined;
-    }
+  private stopEverything(): void {
+    this.stopLetterTimer();
+    this.countdown.stop();
+    this.cycleCountdown.stop();
+    this.stopDrain();
+    clearTimeout(this.deathTimer);
+    this.deathTimer = undefined;
+  }
 
-    if (this.deathMessageSubscription) {
-      this.deathMessageSubscription.unsubscribe();
-      this.deathMessageSubscription = undefined;
+  /** A button clicked with a mouse or finger should not keep focus and swallow the next Space. */
+  private releasePointerFocus(event: MouseEvent): void {
+    if (event.detail > 0) {
+      (event.currentTarget as HTMLElement | null)?.blur();
     }
+  }
+
+  private announce(message: string): void {
+    this.announcement = message;
+  }
+
+  private spoken(letter: string): string {
+    return letter === TRUMP ? 'the trump' : letter;
   }
 }
-
